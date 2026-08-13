@@ -67,7 +67,7 @@
                                 <ItemsControl.ItemTemplate>
                                     <DataTemplate x:DataType="vm:MetadataFieldViewModel">
                                         <Border BorderThickness="0,0,0,1" BorderBrush="#334155" Padding="0,6">
-                                            <Grid ColumnDefinitions="220,*,Auto" ColumnSpacing="8">
+                                            <Grid ColumnDefinitions="220,*,Auto,Auto" ColumnSpacing="8">
                                                 <TextBlock Grid.Column="0"
                                                            Text="{Binding Name}"
                                                            FontWeight="SemiBold"
@@ -81,6 +81,13 @@
                                                         Padding="8,2"
                                                         IsVisible="{Binding IsSensitive}">
                                                     <TextBlock Text="Sensitive" Foreground="White" />
+                                                </Border>
+                                                <Border Grid.Column="3"
+                                                        Background="#1D4ED8"
+                                                        CornerRadius="10"
+                                                        Padding="8,2"
+                                                        IsVisible="{Binding IsAiDetected}">
+                                                    <TextBlock Text="AI" Foreground="White" />
                                                 </Border>
                                             </Grid>
                                         </Border>

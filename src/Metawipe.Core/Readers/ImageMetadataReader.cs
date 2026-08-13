@@ -84,8 +84,12 @@ public sealed class ImageMetadataReader : IMetadataReader
                 }
 
                 var tentative = new MetadataField(group, tag.Name, description, false, true);
-                var isSensitive = _sensitivityClassifier.IsSensitive(tentative);
-                document.AddField(tentative with { IsSensitive = isSensitive });
+                var assessment = _sensitivityClassifier.Assess(tentative);
+                document.AddField(tentative with
+                {
+                    IsSensitive = assessment.IsSensitive,
+                    SensitivitySource = assessment.Source,
+                });
             }
         }
 

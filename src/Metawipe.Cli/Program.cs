@@ -1,4 +1,5 @@
 ﻿using System.Text.Json;
+using Metawipe.Core.Ai;
 using Metawipe.Core.Abstractions;
 using Metawipe.Core.Classification;
 using Metawipe.Core.Models;
@@ -58,6 +59,13 @@ static async Task<int> RunInspectAsync(string[] args)
     }
 
     var document = await route.Handler.ReadAsync(targetPath);
+
+    var aiOptions = LocalMetadataAiOptions.FromEnvironment();
+    if (aiOptions.Enabled)
+    {
+        document = await AugmentWithLocalAiAsync(document, aiOptions);
+    }
+
     var report = BuildInspectReport(document);
 
     if (jsonOutput)
@@ -438,6 +446,33 @@ static byte[] ReadLeadingBytes(string path, int count)
     return buffer.Take(bytesRead).ToArray();
 }
 
+static async Task<MetadataDocument> AugmentWithLocalAiAsync(
+    MetadataDocument document,
+    LocalMetadataAiOptions options)
+{
+    if (!options.Enabled || !options.UsesLocalhostEndpoint)
+    {
+        return document;
+    }
+
+    try
+    {
+        using var httpClient = new HttpClient
+        {
+            Timeout = TimeSpan.FromSeconds(8),
+        };
+
+        var aiService = new OpenAiCompatibleMetadataAiService(httpClient, options);
+        var augmenter = new MetadataAiSensitivityAugmenter(aiService);
+        return await augmenter.AugmentAsync(document);
+    }
+    catch
+    {
+        // Graceful fallback to rule-based only.
+        return document;
+    }
+}
+
 static InspectReport BuildInspectReport(MetadataDocument document)
 {
     var grouped = document.GroupedFields
@@ -447,7 +482,8 @@ static InspectReport BuildInspectReport(MetadataDocument document)
                 field.Name,
                 field.Value,
                 field.IsSensitive,
-                field.Removable)).ToList()))
+                field.Removable,
+                field.SensitivitySource)).ToList()))
         .ToList();
 
     var total = document.Fields.Count;
@@ -479,6 +515,11 @@ static void PrintHumanReadableInspect(InspectReport report)
         foreach (var field in group.Fields)
         {
             var marker = field.IsSensitive ? " [SENSITIVE]" : string.Empty;
+            if ((field.SensitivitySource & SensitivityDetectionSource.Ai) != 0)
+            {
+                marker += " [AI]";
+            }
+
             Console.WriteLine($"- {field.Name}: {field.Value}{marker}");
         }
     }
@@ -498,7 +539,8 @@ internal sealed record MetadataFieldReport(
     string Name,
     string Value,
     bool IsSensitive,
-    bool Removable);
+    bool Removable,
+    SensitivityDetectionSource SensitivitySource);
 
 internal sealed record ScrubOptions(
     bool Recursive,
