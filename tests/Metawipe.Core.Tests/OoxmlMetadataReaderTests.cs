@@ -33,9 +33,17 @@ public sealed class OoxmlMetadataReaderTests
 
             Assert.NotEmpty(document.Fields);
             Assert.Contains(document.Fields, field => field.Group == "OOXML-Core" && field.Name == "title" && field.Value == "Incident Report");
-            Assert.Contains(document.Fields, field => field.Group == "OOXML-Core" && field.Name == "creator" && field.IsSensitive);
+            Assert.Contains(document.Fields, field =>
+                field.Group == "OOXML-Core" &&
+                field.Name == "creator" &&
+                field.IsSensitive &&
+                field.SensitivitySource == Metawipe.Core.Models.SensitivityDetectionSource.RuleBased);
             Assert.Contains(document.Fields, field => field.Group == "OOXML-App" && field.Name == "Company" && field.Value == "Nous Research");
-            Assert.Contains(document.Fields, field => field.Group == "OOXML-Custom" && field.Name == "ClientName" && field.IsSensitive);
+            Assert.Contains(document.Fields, field =>
+                field.Group == "OOXML-Custom" &&
+                field.Name == "ClientName" &&
+                field.IsSensitive &&
+                field.SensitivitySource == Metawipe.Core.Models.SensitivityDetectionSource.RuleBased);
             Assert.Contains(document.Fields, field => field.Group == "OOXML-Custom" && field.Name == "MatterNumber" && field.Value == "1337");
         }
         finally

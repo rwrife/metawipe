@@ -112,6 +112,21 @@ Design guarantees:
 
 Suggested tiny models: Llama 3.2 (1B/3B), Qwen2.5 (0.5B–3B), Phi-3-mini, or a MiniCPM-family model for vision.
 
+Current opt-in controls (disabled by default):
+
+```bash
+# turn on local-AI metadata classification
+export METAWIPE_LOCAL_AI_ENABLED=1
+
+# optional: point to a localhost-compatible OpenAI endpoint (default shown)
+export METAWIPE_LOCAL_AI_ENDPOINT=http://localhost:11434/v1/
+
+# optional: model name exposed by your local runtime
+export METAWIPE_LOCAL_AI_MODEL=llama3.2:3b-instruct
+```
+
+When enabled, metawipe probes endpoint reachability; if the runtime is unavailable, it silently falls back to the rule-based classifier.
+
 ## Current status / milestones
 
 - [ ] M1 — Core metadata read engine (images: EXIF/GPS/XMP/IPTC)

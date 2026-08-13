@@ -12,4 +12,13 @@ public interface ISensitivityClassifier
     /// </summary>
     /// <param name="field">Field to classify.</param>
     bool IsSensitive(MetadataField field);
+
+    /// <summary>
+    /// Classifies a field and returns both sensitivity and detection source metadata.
+    /// </summary>
+    /// <param name="field">Field to classify.</param>
+    SensitivityAssessment Assess(MetadataField field) =>
+        IsSensitive(field)
+            ? new SensitivityAssessment(true, SensitivityDetectionSource.RuleBased)
+            : SensitivityAssessment.NotSensitive;
 }

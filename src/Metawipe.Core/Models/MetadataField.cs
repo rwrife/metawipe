@@ -8,9 +8,11 @@ namespace Metawipe.Core.Models;
 /// <param name="Value">Raw or normalized field value.</param>
 /// <param name="IsSensitive">Indicates whether the field may contain sensitive information.</param>
 /// <param name="Removable">Indicates whether the field can be removed by scrubbers.</param>
+/// <param name="SensitivitySource">How sensitivity was detected (rule-based and/or local AI).</param>
 public sealed record MetadataField(
     string Group,
     string Name,
     string Value,
     bool IsSensitive,
-    bool Removable);
+    bool Removable,
+    SensitivityDetectionSource SensitivitySource = SensitivityDetectionSource.None);

@@ -31,9 +31,18 @@ public sealed class ImageMetadataReaderTests
 
         Assert.NotEmpty(document.Fields);
         Assert.Contains(document.Fields, field => field.Group == "GPS" && field.Name.Contains("Latitude", StringComparison.OrdinalIgnoreCase));
-        Assert.Contains(document.Fields, field => field.Name.Contains("Serial", StringComparison.OrdinalIgnoreCase) && field.IsSensitive);
-        Assert.Contains(document.Fields, field => field.Name.Contains("Artist", StringComparison.OrdinalIgnoreCase) && field.IsSensitive);
-        Assert.Contains(document.Fields, field => field.Name.Contains("Software", StringComparison.OrdinalIgnoreCase) && field.IsSensitive);
+        Assert.Contains(document.Fields, field =>
+            field.Name.Contains("Serial", StringComparison.OrdinalIgnoreCase) &&
+            field.IsSensitive &&
+            field.SensitivitySource == Metawipe.Core.Models.SensitivityDetectionSource.RuleBased);
+        Assert.Contains(document.Fields, field =>
+            field.Name.Contains("Artist", StringComparison.OrdinalIgnoreCase) &&
+            field.IsSensitive &&
+            field.SensitivitySource == Metawipe.Core.Models.SensitivityDetectionSource.RuleBased);
+        Assert.Contains(document.Fields, field =>
+            field.Name.Contains("Software", StringComparison.OrdinalIgnoreCase) &&
+            field.IsSensitive &&
+            field.SensitivitySource == Metawipe.Core.Models.SensitivityDetectionSource.RuleBased);
     }
 
     [Fact]

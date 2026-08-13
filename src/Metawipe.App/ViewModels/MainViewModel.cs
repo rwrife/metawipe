@@ -1,6 +1,7 @@
 using System.Collections.ObjectModel;
 using CommunityToolkit.Mvvm.ComponentModel;
 using Metawipe.App.Services;
+using Metawipe.Core.Models;
 
 namespace Metawipe.App.ViewModels;
 
@@ -65,7 +66,11 @@ public partial class MainViewModel : ViewModelBase
                      .OrderBy(group => group.Key, StringComparer.OrdinalIgnoreCase))
         {
             var fields = group
-                .Select(field => new MetadataFieldViewModel(field.Name, field.Value, field.IsSensitive))
+                .Select(field => new MetadataFieldViewModel(
+                    field.Name,
+                    field.Value,
+                    field.IsSensitive,
+                    (field.SensitivitySource & SensitivityDetectionSource.Ai) != 0))
                 .ToList();
 
             MetadataGroups.Add(new MetadataGroupViewModel(group.Key, fields));

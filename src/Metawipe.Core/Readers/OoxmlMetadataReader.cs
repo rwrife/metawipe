@@ -160,8 +160,12 @@ public sealed class OoxmlMetadataReader : IMetadataReader
     private void AddField(MetadataDocument document, string group, string name, string value)
     {
         var tentative = new MetadataField(group, name, value, false, true);
-        var isSensitive = _sensitivityClassifier.IsSensitive(tentative);
-        document.AddField(tentative with { IsSensitive = isSensitive });
+        var assessment = _sensitivityClassifier.Assess(tentative);
+        document.AddField(tentative with
+        {
+            IsSensitive = assessment.IsSensitive,
+            SensitivitySource = assessment.Source,
+        });
     }
 
     private static bool TryGetPart(Package package, string partPath, out PackagePart part)

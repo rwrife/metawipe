@@ -1,4 +1,5 @@
 using Metawipe.Core.Abstractions;
+using Metawipe.Core.Ai;
 using Metawipe.Core.Classification;
 using Metawipe.Core.Models;
 using Metawipe.Core.Readers;
@@ -74,7 +75,41 @@ public sealed class MetadataInspectionService
     {
         var reader = ResolveReader(filePath);
         var document = await reader.ReadAsync(filePath, cancellationToken);
+        var aiOptions = LocalMetadataAiOptions.FromEnvironment();
+        if (aiOptions.Enabled)
+        {
+            document = await AugmentWithLocalAiAsync(document, aiOptions, cancellationToken);
+        }
+
         return new InspectionResult(filePath, document, wasFolderInput, note);
+    }
+
+    private static async Task<MetadataDocument> AugmentWithLocalAiAsync(
+        MetadataDocument document,
+        LocalMetadataAiOptions options,
+        CancellationToken cancellationToken)
+    {
+        if (!options.Enabled || !options.UsesLocalhostEndpoint)
+        {
+            return document;
+        }
+
+        try
+        {
+            using var httpClient = new HttpClient
+            {
+                Timeout = TimeSpan.FromSeconds(8),
+            };
+
+            var aiService = new OpenAiCompatibleMetadataAiService(httpClient, options);
+            var augmenter = new MetadataAiSensitivityAugmenter(aiService);
+            return await augmenter.AugmentAsync(document, cancellationToken);
+        }
+        catch
+        {
+            // Silent fallback to rule-based classification.
+            return document;
+        }
     }
 
     private IMetadataReader ResolveReader(string filePath)

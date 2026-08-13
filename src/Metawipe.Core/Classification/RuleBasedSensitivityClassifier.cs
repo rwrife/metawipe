@@ -15,16 +15,25 @@ public sealed class RuleBasedSensitivityClassifier : ISensitivityClassifier
     ];
 
     /// <inheritdoc />
-    public bool IsSensitive(MetadataField field)
+    public bool IsSensitive(MetadataField field) => Assess(field).IsSensitive;
+
+    /// <inheritdoc />
+    public SensitivityAssessment Assess(MetadataField field)
     {
         ArgumentNullException.ThrowIfNull(field);
 
         if (field.IsSensitive)
         {
-            return true;
+            var source = field.SensitivitySource == SensitivityDetectionSource.None
+                ? SensitivityDetectionSource.RuleBased
+                : field.SensitivitySource | SensitivityDetectionSource.RuleBased;
+            return new SensitivityAssessment(true, source);
         }
 
         var candidate = $"{field.Group}:{field.Name}:{field.Value}".ToLowerInvariant();
-        return SensitiveTerms.Any(candidate.Contains);
+        var isSensitive = SensitiveTerms.Any(candidate.Contains);
+        return isSensitive
+            ? new SensitivityAssessment(true, SensitivityDetectionSource.RuleBased)
+            : SensitivityAssessment.NotSensitive;
     }
 }
