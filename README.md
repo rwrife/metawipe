@@ -46,16 +46,16 @@ Most people have no idea how much metadata they leak. The tools that exist are e
 
 ### Windows 10/11 quickstart
 
-1. Download the latest `metawipe-win-x64.zip` from [Releases](https://github.com/rwrife/metawipe/releases) (once published) and unzip, **or** build from source (see below).
-2. Run `Metawipe.exe`.
+1. Download `metawipe-win-x64.zip` from [Releases](https://github.com/rwrife/metawipe/releases) and unzip, **or** install `metawipe-win-x64.msix`.
+2. Launch `Metawipe.App.exe` (zip build) or the Start-menu app (MSIX build). If Windows warns about package trust for an unsigned MSIX, use the zip build.
 3. Drag files or a folder onto the window.
 4. Review the flagged metadata, pick a scrub profile (e.g., *Strip All* or *Keep color profile*), and click **Scrub**.
 5. Cleaned copies are written to an output folder (originals untouched by default).
 
 ### macOS quickstart
 
-1. Download `Metawipe-macos.dmg` from [Releases](https://github.com/rwrife/metawipe/releases) (once published), open it, and drag **Metawipe** to Applications, **or** build from source.
-2. First launch: right-click → **Open** (unsigned build) to bypass Gatekeeper.
+1. Download the matching release artifact: `Metawipe-macos-x64.dmg` (Intel) or `Metawipe-macos-arm64.dmg` (Apple Silicon), then drag **Metawipe** to Applications.
+2. First launch for unsigned builds: right-click → **Open** (or System Settings → Privacy & Security → **Open Anyway**) to bypass Gatekeeper.
 3. Drag files or a folder onto the window and follow the same inspect → scrub flow.
 
 ### Build from source (both platforms)

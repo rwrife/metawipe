@@ -1,0 +1,273 @@
+name: ci-packaging
+
+on:
+  pull_request:
+  push:
+    branches:
+      - main
+    tags:
+      - 'v*'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  SOLUTION_FILE: Metawipe.sln
+  APP_PROJECT: src/Metawipe.App/Metawipe.App.csproj
+
+jobs:
+  build-test:
+    name: build-test (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os:
+          - windows-latest
+          - macos-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup .NET
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: |
+            8.0.x
+            9.0.x
+
+      - name: Restore
+        run: dotnet restore ${{ env.SOLUTION_FILE }}
+
+      - name: Build
+        run: dotnet build ${{ env.SOLUTION_FILE }} --configuration Release --no-restore
+
+      - name: Test
+        run: dotnet test ${{ env.SOLUTION_FILE }} --configuration Release --no-build --verbosity minimal
+
+  package-windows:
+    name: package-windows
+    runs-on: windows-latest
+    needs: build-test
+    if: github.event_name != 'pull_request'
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup .NET
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: |
+            8.0.x
+            9.0.x
+
+      - name: Publish win-x64 desktop app
+        shell: pwsh
+        run: |
+          dotnet publish ${{ env.APP_PROJECT }} `
+            --configuration Release `
+            --runtime win-x64 `
+            --self-contained true `
+            -p:PublishSingleFile=false `
+            --output artifacts/publish/win-x64
+
+      - name: Build Windows release artifacts (zip + msix)
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $publishDir = 'artifacts/publish/win-x64'
+          $packageRoot = 'artifacts/windows-package'
+          $releaseDir = 'artifacts/release'
+          New-Item -ItemType Directory -Force -Path $packageRoot, $releaseDir | Out-Null
+
+          Compress-Archive -Path "$publishDir/*" -DestinationPath "$releaseDir/metawipe-win-x64.zip" -Force
+
+          Add-Type -AssemblyName System.Drawing
+          $assetsDir = Join-Path $packageRoot 'Assets'
+          New-Item -ItemType Directory -Force -Path $assetsDir | Out-Null
+          $icon = New-Object System.Drawing.Icon('src/Metawipe.App/Assets/avalonia-logo.ico')
+
+          function New-SquarePng {
+            param(
+              [Parameter(Mandatory = $true)][int]$Size,
+              [Parameter(Mandatory = $true)][string]$Path
+            )
+            $bmp = New-Object System.Drawing.Bitmap($Size, $Size)
+            $graphics = [System.Drawing.Graphics]::FromImage($bmp)
+            $graphics.Clear([System.Drawing.Color]::FromArgb(255, 20, 20, 20))
+            $graphics.InterpolationMode = [System.Drawing.Drawing2D.InterpolationMode]::HighQualityBicubic
+            $graphics.DrawImage($icon.ToBitmap(), 0, 0, $Size, $Size)
+            $bmp.Save($Path, [System.Drawing.Imaging.ImageFormat]::Png)
+            $graphics.Dispose()
+            $bmp.Dispose()
+          }
+
+          New-SquarePng -Size 44 -Path (Join-Path $assetsDir 'Square44x44Logo.png')
+          New-SquarePng -Size 150 -Path (Join-Path $assetsDir 'Square150x150Logo.png')
+          New-SquarePng -Size 50 -Path (Join-Path $assetsDir 'StoreLogo.png')
+
+          Copy-Item -Recurse -Force "$publishDir/*" $packageRoot
+
+          $manifestPath = Join-Path $packageRoot 'AppxManifest.xml'
+          $manifestLines = @(
+            '<?xml version="1.0" encoding="utf-8"?>'
+            '<Package xmlns="http://schemas.microsoft.com/appx/manifest/foundation/windows10"'
+            '  xmlns:uap="http://schemas.microsoft.com/appx/manifest/uap/windows10"'
+            '  xmlns:rescap="http://schemas.microsoft.com/appx/manifest/foundation/windows10/restrictedcapabilities"'
+            '  IgnorableNamespaces="uap rescap">'
+            '  <Identity Name="rwrife.metawipe" Publisher="CN=metawipe" Version="1.0.0.0" />'
+            '  <Properties>'
+            '    <DisplayName>metawipe</DisplayName>'
+            '    <PublisherDisplayName>rwrife</PublisherDisplayName>'
+            '    <Logo>Assets\\StoreLogo.png</Logo>'
+            '    <Description>Privacy-first metadata viewer and scrubber.</Description>'
+            '  </Properties>'
+            '  <Resources>'
+            '    <Resource Language="en-us" />'
+            '  </Resources>'
+            '  <Dependencies>'
+            '    <TargetDeviceFamily Name="Windows.Desktop" MinVersion="10.0.19041.0" MaxVersionTested="10.0.22621.0" />'
+            '  </Dependencies>'
+            '  <Applications>'
+            '    <Application Id="Metawipe" Executable="Metawipe.App.exe" EntryPoint="Windows.FullTrustApplication">'
+            '      <uap:VisualElements DisplayName="metawipe" Description="Privacy-first metadata viewer and scrubber" BackgroundColor="transparent" Square44x44Logo="Assets\\Square44x44Logo.png" Square150x150Logo="Assets\\Square150x150Logo.png" />'
+            '    </Application>'
+            '  </Applications>'
+            '  <Capabilities>'
+            '    <rescap:Capability Name="runFullTrust" />'
+            '  </Capabilities>'
+            '</Package>'
+          )
+          $manifestLines | Set-Content -Path $manifestPath -Encoding utf8
+
+          $makeAppx = Get-Command makeappx.exe -ErrorAction SilentlyContinue
+          if ($makeAppx) {
+            $makeAppxPath = $makeAppx.Source
+          }
+          else {
+            $candidate = Get-ChildItem 'C:\Program Files (x86)\Windows Kits\10\bin\*\x64\makeappx.exe' -ErrorAction SilentlyContinue |
+              Sort-Object FullName -Descending |
+              Select-Object -First 1
+            if (-not $candidate) {
+              throw 'makeappx.exe not found on runner'
+            }
+            $makeAppxPath = $candidate.FullName
+          }
+
+          & $makeAppxPath pack /o /d $packageRoot /p "$releaseDir/metawipe-win-x64.msix"
+
+      - name: Upload Windows artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: metawipe-windows-artifacts
+          path: |
+            artifacts/release/metawipe-win-x64.zip
+            artifacts/release/metawipe-win-x64.msix
+
+  package-macos:
+    name: package-macos
+    runs-on: macos-latest
+    needs: build-test
+    if: github.event_name != 'pull_request'
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup .NET
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: |
+            8.0.x
+            9.0.x
+
+      - name: Publish macOS desktop app (x64 + arm64)
+        run: |
+          dotnet publish $APP_PROJECT --configuration Release --runtime osx-x64 --self-contained true -p:PublishSingleFile=false --output artifacts/publish/osx-x64
+          dotnet publish $APP_PROJECT --configuration Release --runtime osx-arm64 --self-contained true -p:PublishSingleFile=false --output artifacts/publish/osx-arm64
+
+      - name: Build macOS .app bundles and .dmg artifacts
+        run: |
+          set -euo pipefail
+
+          make_bundle() {
+            local rid="$1"
+            local dmg_name="$2"
+
+            local publish_dir="artifacts/publish/${rid}"
+            local bundle_root="artifacts/bundle/${rid}/Metawipe.app"
+            local bundle_contents="${bundle_root}/Contents"
+            local bundle_macos="${bundle_contents}/MacOS"
+
+            mkdir -p "$bundle_macos" "${bundle_contents}/Resources" "artifacts/release"
+            cp -R "${publish_dir}/." "$bundle_macos/"
+
+            local plist_path="${bundle_contents}/Info.plist"
+            printf '%s\n' \
+              '<?xml version="1.0" encoding="UTF-8"?>' \
+              '<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">' \
+              '<plist version="1.0">' \
+              '  <dict>' \
+              '    <key>CFBundleName</key>' \
+              '    <string>Metawipe</string>' \
+              '    <key>CFBundleDisplayName</key>' \
+              '    <string>Metawipe</string>' \
+              '    <key>CFBundleIdentifier</key>' \
+              '    <string>com.rwrife.metawipe</string>' \
+              '    <key>CFBundleVersion</key>' \
+              '    <string>1.0.0</string>' \
+              '    <key>CFBundleShortVersionString</key>' \
+              '    <string>1.0.0</string>' \
+              '    <key>CFBundlePackageType</key>' \
+              '    <string>APPL</string>' \
+              '    <key>CFBundleExecutable</key>' \
+              '    <string>Metawipe.App</string>' \
+              '    <key>LSMinimumSystemVersion</key>' \
+              '    <string>12.0</string>' \
+              '  </dict>' \
+              '</plist>' > "$plist_path"
+
+            chmod +x "${bundle_macos}/Metawipe.App" || true
+            hdiutil create -volname "Metawipe-${rid}" -srcfolder "${bundle_root}" -ov -format UDZO "artifacts/release/${dmg_name}"
+          }
+
+          make_bundle osx-x64 Metawipe-macos-x64.dmg
+          make_bundle osx-arm64 Metawipe-macos-arm64.dmg
+
+      - name: Upload macOS artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: metawipe-macos-artifacts
+          path: |
+            artifacts/release/Metawipe-macos-x64.dmg
+            artifacts/release/Metawipe-macos-arm64.dmg
+
+  release:
+    name: release-artifacts
+    runs-on: ubuntu-latest
+    needs:
+      - package-windows
+      - package-macos
+    if: startsWith(github.ref, 'refs/tags/v')
+    permissions:
+      contents: write
+
+    steps:
+      - name: Download packaging artifacts
+        uses: actions/download-artifact@v4
+        with:
+          pattern: metawipe-*-artifacts
+          merge-multiple: true
+          path: release-assets
+
+      - name: Attach artifacts to GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            release-assets/metawipe-win-x64.zip
+            release-assets/metawipe-win-x64.msix
+            release-assets/Metawipe-macos-x64.dmg
+            release-assets/Metawipe-macos-arm64.dmg
